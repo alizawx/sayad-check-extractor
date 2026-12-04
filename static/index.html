@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>سامانه ثبت دسته‌جمعی و استخراج چک صیادی</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="container">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-badge">صیاد</div>
+        <div>
+          <h1>ثبت دسته‌جمعی و استخراج چک صیادی</h1>
+          <p class="subtitle">آپلود همزمان ۱۰ تا ۲۰ تصویر چک یا ته‌برگ و بررسی سریع شناسه صیادی، سریال و سری با زوم خودکار</p>
+        </div>
+      </div>
+      <div class="status-pills" id="statusPills">
+        <span class="pill pill-muted">در حال بررسی...</span>
+      </div>
+    </header>
+
+    <section class="card upload-card">
+      <div class="mode-bar">
+        <div class="mode-group">
+          <label class="mode-label">روش پردازش:</label>
+          <div class="segmented" role="group" aria-label="حالت استخراج">
+            <button type="button" class="seg-btn active" data-mode="local">آفلاین بومی (Apple Vision + QR — بدون نیاز به کلید)</button>
+            <button type="button" class="seg-btn" data-mode="ai">هوش مصنوعی (Gemini Vision LLM)</button>
+          </div>
+        </div>
+        <button type="button" class="btn btn-ghost btn-sm" id="toggleSettingsBtn">تنظیمات API</button>
+      </div>
+
+      <div class="ai-settings hidden" id="aiSettings">
+        <div class="settings-grid">
+          <div class="field">
+            <label for="providerSelect">سرویس‌دهنده</label>
+            <select id="providerSelect">
+              <option value="gemini">Google Gemini (پیشنهادی)</option>
+              <option value="openai">OpenAI / سازگار با OpenAI</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="apiKeyInput">کلید API (ذخیره در مرورگر شما)</label>
+            <input type="password" id="apiKeyInput" dir="ltr" placeholder="AIza... یا sk-..." autocomplete="off" />
+          </div>
+          <div class="field">
+            <label for="modelInput">مدل</label>
+            <input type="text" id="modelInput" dir="ltr" placeholder="gemini-2.5-flash" />
+          </div>
+          <div class="field hidden" id="baseUrlField">
+            <label for="baseUrlInput">آدرس پایه (Base URL)</label>
+            <input type="text" id="baseUrlInput" dir="ltr" placeholder="https://api.openai.com/v1" />
+          </div>
+        </div>
+        <p class="hint">پیش از ارسال هر تصویر به مدل Vision LLM، چرخش تصویر (EXIF) اصلاح و کنتراست آن به‌صورت سبک تقویت می‌شود. کلید را می‌توانید اینجا یا در فایل <code>.env</code> با نام <code>GEMINI_API_KEY</code> قرار دهید.</p>
+      </div>
+
+      <div class="dropzone" id="dropzone" tabindex="0" role="button" aria-label="انتخاب یا رها کردن تصاویر چک">
+        <input type="file" id="fileInput" accept="image/*,.heic,.HEIC" multiple hidden />
+        <div class="dropzone-icon">📄</div>
+        <div class="dropzone-title">تصاویر چک‌ها یا ته‌برگ چک‌ها (۱۰ تا ۲۰ عکس همزمان) را اینجا بکشید و رها کنید</div>
+        <div class="dropzone-sub">یا کلیک کنید / تصویر را با <kbd>Ctrl+V</kbd> بچسبانید (JPG, PNG, WebP, HEIC)</div>
+      </div>
+
+      <div class="progress-wrap hidden" id="progressWrap">
+        <div class="progress-text" id="progressText">در حال پردازش...</div>
+        <div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div>
+      </div>
+    </section>
+
+    <section class="toolbar">
+      <div class="toolbar-left">
+        <div class="search-wrap">
+          <input type="search" id="searchInput" placeholder="جستجو در شناسه صیادی، سریال، سری یا نام فایل..." />
+        </div>
+        <div class="filter-pills" id="filterPills">
+          <button type="button" class="filter-btn active" data-filter="all">همه <span id="cntAll">۰</span></button>
+          <button type="button" class="filter-btn" data-filter="pending">در انتظار ثبت <span id="cntPending">۰</span></button>
+          <button type="button" class="filter-btn" data-filter="registered">ثبت شده <span id="cntRegistered">۰</span></button>
+          <button type="button" class="filter-btn" data-filter="review">نیازمند بررسی <span id="cntReview">۰</span></button>
+        </div>
+      </div>
+      <div class="toolbar-actions">
+        <a class="btn btn-primary" href="/api/export.csv" download="sayad-checks.csv">خروجی اکسل (CSV)</a>
+        <a class="btn btn-ghost" href="/api/export.json" download="sayad-checks.json">JSON</a>
+        <button type="button" class="btn btn-danger-ghost" id="clearAllBtn">پاک کردن همه</button>
+      </div>
+    </section>
+
+    <section id="checksList" class="checks-list"></section>
+  </div>
+
+  <div class="modal hidden" id="imageModal" role="dialog" aria-modal="true">
+    <div class="modal-backdrop" id="modalBackdrop"></div>
+    <div class="modal-content">
+      <button type="button" class="modal-close" id="modalClose" aria-label="بستن">✕</button>
+      <img id="modalImg" src="" alt="پیش‌نمایش چک" />
+      <div class="modal-caption" id="modalCaption"></div>
+    </div>
+  </div>
+
+  <div class="toast hidden" id="toast"></div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

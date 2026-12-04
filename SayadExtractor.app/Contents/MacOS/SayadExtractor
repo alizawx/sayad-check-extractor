@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+export PATH="/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin:${PATH:-}"
+
+APP_DIR="$(cd "$(dirname "$0")/../../.." && pwd)"
+PORT="${PORT:-8765}"
+HOST="${HOST:-127.0.0.1}"
+URL="http://${HOST}:${PORT}"
+
+mkdir -p "$APP_DIR/data"
+
+if ! curl -fsS --max-time 1 "${URL}/api/health" >/dev/null 2>&1; then
+  if [[ ! -x "$APP_DIR/ocr_helper" || "$APP_DIR/ocr_helper.m" -nt "$APP_DIR/ocr_helper" ]]; then
+    clang -O2 -fmodules -framework Foundation -framework Vision -framework CoreGraphics -framework CoreText -framework ImageIO -framework UniformTypeIdentifiers "$APP_DIR/ocr_helper.m" -o "$APP_DIR/ocr_helper" >/dev/null 2>&1 || true
+  fi
+
+  pkill -f "$APP_DIR/server.py" >/dev/null 2>&1 || true
+  sleep 0.2
+
+  PYTHON_BIN="$(command -v python3 || echo /usr/local/bin/python3)"
+  HOST="$HOST" PORT="$PORT" nohup "$PYTHON_BIN" "$APP_DIR/server.py" >"$APP_DIR/data/server.log" 2>&1 </dev/null &
+
+  for _ in $(seq 1 30); do
+    if curl -fsS --max-time 1 "${URL}/api/health" >/dev/null 2>&1; then
+      break
+    fi
+    sleep 0.15
+  done
+fi
+
+open "$URL"
